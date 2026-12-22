@@ -7,7 +7,8 @@ import {
 } from '../lib/availabilityApi';
 import { isFutureTimestamp } from '../lib/istTime';
 
-const FALLBACK_POLL_INTERVAL_MS = 15000;
+const SSE_BACKUP_POLL_INTERVAL_MS = 15000;
+const FALLBACK_POLL_INTERVAL_MS = 5000;
 
 interface UseDoctorAvailabilityResult {
   status: AvailabilityStatus | null;
@@ -82,9 +83,26 @@ export function useDoctorAvailability(): UseDoctorAvailabilityResult {
       });
 
     let eventSource: EventSource | null = null;
+    let pollTimer: number | null = null;
+
+    const startPolling = (intervalMs: number) => {
+      if (pollTimer !== null) window.clearInterval(pollTimer);
+      pollTimer = window.setInterval(() => {
+        if (active && document.visibilityState === 'visible') {
+          void refresh();
+        }
+      }, intervalMs);
+    };
+
+    // Start with fast polling; if SSE connects (Node server), relax to backup poll.
+    startPolling(FALLBACK_POLL_INTERVAL_MS);
+
     if (typeof EventSource !== 'undefined') {
       try {
         eventSource = new EventSource(apiUrl('/api/availability/stream'));
+        eventSource.onopen = () => {
+          if (active) startPolling(SSE_BACKUP_POLL_INTERVAL_MS);
+        };
         eventSource.onmessage = (event) => {
           if (!active) return;
           try {
@@ -95,18 +113,20 @@ export function useDoctorAvailability(): UseDoctorAvailabilityResult {
           }
         };
         eventSource.onerror = () => {
-          // EventSource auto-reconnects; polling fallback guarantees consistency.
+          // On serverless hosts (e.g. Vercel) SSE endpoint is unavailable;
+          // close cleanly to avoid 404 reconnect loops and rely on 5s polling.
+          if (eventSource && eventSource.readyState === EventSource.CLOSED) {
+            eventSource = null;
+          } else if (eventSource) {
+            eventSource.close();
+            eventSource = null;
+          }
+          if (active) startPolling(FALLBACK_POLL_INTERVAL_MS);
         };
       } catch {
         eventSource = null;
       }
     }
-
-    const pollTimer = window.setInterval(() => {
-      if (active && document.visibilityState === 'visible') {
-        void refresh();
-      }
-    }, FALLBACK_POLL_INTERVAL_MS);
 
     const handleVisibility = () => {
       if (active && document.visibilityState === 'visible') {
@@ -120,7 +140,7 @@ export function useDoctorAvailability(): UseDoctorAvailabilityResult {
       active = false;
       controller.abort();
       if (eventSource) eventSource.close();
-      window.clearInterval(pollTimer);
+      if (pollTimer !== null) window.clearInterval(pollTimer);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [applyUpdate, refresh]);

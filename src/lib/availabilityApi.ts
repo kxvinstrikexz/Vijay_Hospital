@@ -95,14 +95,40 @@ export async function checkAuthSession(): Promise<AuthSession | null> {
 }
 
 export async function loginDoctor(userId: string, password: string): Promise<AuthSession> {
-  const res = await fetch(apiUrl('/api/auth/login'), {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId, password }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(apiUrl('/api/auth/login'), {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId, password }),
+    });
+  } catch {
+    throw new Error('Unable to reach the authentication server. Please check your connection or server deployment.');
+  }
+
   if (!res.ok) {
-    throw new Error(await parseErrorMessage(res, 'Invalid credentials. Please try again.'));
+    if (res.status === 404 || res.status === 405) {
+      throw new Error(
+        'Doctor Portal API endpoint is unavailable on this deployment (HTTP ' +
+          res.status +
+          '). Ensure the Node backend (`server/index.mjs`) is deployed and `VITE_API_BASE_URL` is configured.'
+      );
+    }
+    const fallback =
+      res.status === 401
+        ? 'Invalid User ID or Password.'
+        : res.status === 503
+        ? 'Doctor Portal authentication is not configured on the server.'
+        : `Authentication service error (HTTP ${res.status}).`;
+    throw new Error(await parseErrorMessage(res, fallback));
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(
+      'Doctor Portal API returned an unexpected response instead of JSON. Ensure `/api/*` routes to the Node backend.'
+    );
   }
   return res.json();
 }
