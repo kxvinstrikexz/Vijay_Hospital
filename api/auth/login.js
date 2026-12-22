@@ -1,6 +1,7 @@
 import {
   buildSessionCookie,
   createSessionToken,
+  diagnoseAuthConfig,
   getConfiguredPasswordHash,
   getDoctorUserId,
   readJsonBody,
@@ -19,9 +20,12 @@ export default async function handler(req, res) {
 
   const passwordHash = getConfiguredPasswordHash();
   if (!passwordHash) {
+    const diag = diagnoseAuthConfig();
     return sendJson(res, 503, {
       error:
-        'Doctor Portal authentication is not configured on the server. Set DOCTOR_PASSWORD_HASH in your Vercel Environment Variables.',
+        diag.reason === 'invalid_hash_format'
+          ? 'Doctor Portal authentication configuration has an invalid DOCTOR_PASSWORD_HASH format. Expected scrypt:<hex-salt>:<hex-hash>.'
+          : 'Doctor Portal authentication is not configured on the server. Set DOCTOR_PASSWORD_HASH in your Vercel Production Environment Variables and redeploy.',
     });
   }
 

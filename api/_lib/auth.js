@@ -12,12 +12,67 @@ function scryptHash(password, saltHex) {
   return crypto.scryptSync(password, saltHex, 64).toString('hex');
 }
 
+function normalizeEnvSecret(raw, envVarName) {
+  let value = (raw || '').trim();
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  const accidentalPrefix = `${envVarName}=`;
+  if (value.startsWith(accidentalPrefix)) {
+    value = value.slice(accidentalPrefix.length).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1).trim();
+    }
+  }
+  return value;
+}
+
+export function diagnoseAuthConfig() {
+  const userIdConfigured = Boolean((process.env.DOCTOR_USER_ID || '').trim());
+  const rawHash = process.env.DOCTOR_PASSWORD_HASH;
+
+  if (typeof rawHash === 'string' && rawHash.trim().length > 0) {
+    const normalized = normalizeEnvSecret(rawHash, 'DOCTOR_PASSWORD_HASH');
+    const parts = normalized.split(':');
+    if (
+      parts.length === 3 &&
+      parts[0] === 'scrypt' &&
+      /^[0-9a-f]+$/i.test(parts[1]) &&
+      /^[0-9a-f]+$/i.test(parts[2])
+    ) {
+      return { ok: true, reason: 'configured_hash', userIdConfigured };
+    }
+    return { ok: false, reason: 'invalid_hash_format', userIdConfigured };
+  }
+
+  const plainPassword = process.env.DOCTOR_PASSWORD || '';
+  if (plainPassword.length > 0) {
+    return { ok: true, reason: 'configured_plain', userIdConfigured };
+  }
+
+  return { ok: false, reason: 'missing_env_var', userIdConfigured };
+}
+
 export function getConfiguredPasswordHash() {
-  const configuredHash = (process.env.DOCTOR_PASSWORD_HASH || '').trim();
+  const configuredHash = normalizeEnvSecret(
+    process.env.DOCTOR_PASSWORD_HASH,
+    'DOCTOR_PASSWORD_HASH'
+  );
   if (configuredHash) {
     const parts = configuredHash.split(':');
-    if (parts.length !== 3 || parts[0] !== 'scrypt' || !parts[1] || !parts[2]) {
-      console.error('[auth] Invalid DOCTOR_PASSWORD_HASH format. Expected scrypt:<salt>:<hash>.');
+    if (
+      parts.length !== 3 ||
+      parts[0] !== 'scrypt' ||
+      !/^[0-9a-f]+$/i.test(parts[1]) ||
+      !/^[0-9a-f]+$/i.test(parts[2])
+    ) {
+      console.error('[auth] Invalid DOCTOR_PASSWORD_HASH format. Expected scrypt:<hex-salt>:<hex-hash>.');
       return null;
     }
     return configuredHash;
@@ -53,7 +108,7 @@ function getSigningSecret() {
     return process.env.SESSION_SECRET.trim();
   }
   const basis =
-    (process.env.DOCTOR_PASSWORD_HASH || '').trim() ||
+    normalizeEnvSecret(process.env.DOCTOR_PASSWORD_HASH, 'DOCTOR_PASSWORD_HASH') ||
     (process.env.DOCTOR_PASSWORD || '').trim();
   if (!basis) return null;
   return crypto.createHash('sha256').update(`vh-session-v1:${basis}`).digest('hex');
