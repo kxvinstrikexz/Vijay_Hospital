@@ -1,9 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Logo } from './Logo';
-import { Phone, Menu, X, ArrowUpRight, Clock, ShieldCheck } from 'lucide-react';
+import { Phone, Menu, X, ArrowUpRight, Clock, ShieldCheck, Lock } from 'lucide-react';
 import { HOSPITAL_CONTACT } from '../data/hospitalData';
 
-export const Navbar: React.FC = () => {
+interface NavbarProps {
+  onOpenDoctorPortal?: () => void;
+}
+
+export const Navbar: React.FC<NavbarProps> = ({ onOpenDoctorPortal }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -86,6 +90,20 @@ export const Navbar: React.FC = () => {
             >
               <Phone className="w-3.5 h-3.5 text-copper-light shrink-0" />
               <span>24/7 Helpline</span>
+            </a>
+            <span className="text-sand/40">|</span>
+            <a
+              href="/doctor-portal"
+              onClick={(e) => {
+                if (onOpenDoctorPortal) {
+                  e.preventDefault();
+                  onOpenDoctorPortal();
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-forest-800 hover:bg-forest-700 border border-sage/30 text-ivory font-medium transition-colors whitespace-nowrap"
+            >
+              <Lock className="w-3 h-3 text-copper-light shrink-0" />
+              <span>Doctor Portal</span>
             </a>
           </div>
         </div>
@@ -235,6 +253,22 @@ export const Navbar: React.FC = () => {
                 className="w-full text-center py-3 sm:py-3.5 rounded-full bg-forest-700 text-ivory font-medium hover:bg-forest-800 shadow-md text-xs sm:text-sm transition-colors"
               >
                 Hospital Contact & Directions
+              </a>
+
+              {/* Doctor Portal Entry */}
+              <a
+                href="/doctor-portal"
+                onClick={(e) => {
+                  setMobileMenuOpen(false);
+                  if (onOpenDoctorPortal) {
+                    e.preventDefault();
+                    onOpenDoctorPortal();
+                  }
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 sm:py-3 rounded-full bg-sand/70 hover:bg-sand text-forest-800 border border-forest-700/15 font-medium text-xs sm:text-sm transition-colors"
+              >
+                <Lock className="w-3.5 h-3.5 text-forest-700 shrink-0" />
+                <span>Doctor Portal</span>
               </a>
 
             </div>

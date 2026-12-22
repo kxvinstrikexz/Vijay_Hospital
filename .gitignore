@@ -12,6 +12,14 @@ dist
 dist-ssr
 *.local
 
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Runtime persisted portal state (availability & sessions)
+data/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -25,4 +33,3 @@ dist-ssr
 
 # TypeScript
 *.tsbuildinfo
-

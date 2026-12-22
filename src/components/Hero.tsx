@@ -1,9 +1,40 @@
 import React from 'react';
 import { ArrowDown, MapPin } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { BotanicalSignature } from './BotanicalSignature';
+import { useDoctorAvailability } from '../hooks/useDoctorAvailability';
+import { formatIstTime12h } from '../lib/istTime';
+
+const EASE_REFINED = [0.22, 1, 0.36, 1] as const;
 
 export const Hero: React.FC = () => {
+  const { status: doctorStatus, expectedAvailableAt } = useDoctorAvailability();
+  const isDoctorStatusVisible = doctorStatus === 'ACTIVE' || doctorStatus === 'INACTIVE';
+  const expectedTimeLabel =
+    doctorStatus === 'INACTIVE' && expectedAvailableAt
+      ? formatIstTime12h(expectedAvailableAt)
+      : '';
+
+  const statusKey =
+    doctorStatus === 'ACTIVE'
+      ? 'ACTIVE'
+      : expectedTimeLabel
+      ? `INACTIVE-${expectedAvailableAt}`
+      : 'INACTIVE';
+
+  const statusLabel =
+    doctorStatus === 'ACTIVE'
+      ? 'Doctor Available'
+      : expectedTimeLabel
+      ? `Doctor available at ${expectedTimeLabel}`
+      : 'Doctor Unavailable';
+
+  const statusDotColor =
+    doctorStatus === 'ACTIVE' ? '#10b981' : expectedTimeLabel ? '#d97706' : '#dc2626';
+
+  const statusTextColor =
+    doctorStatus === 'ACTIVE' ? '#166534' : expectedTimeLabel ? '#92400e' : '#991b1b';
+
   const scrollToSection = (id: string) => {
     const el = document.querySelector(id);
     if (el) {
@@ -39,10 +70,42 @@ export const Hero: React.FC = () => {
               <MapPin className="w-3.5 h-3.5 text-copper" />
               Easy Access on Main Road
             </span>
-            <span className="inline-flex items-center gap-1.5 text-forest-700 font-medium">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-              Outpatient & Inpatient Services Open
-            </span>
+            <AnimatePresence initial={false}>
+              {isDoctorStatusVisible && (
+                <motion.span
+                  key="doctor-availability-indicator"
+                  role="status"
+                  aria-live="polite"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.36, ease: EASE_REFINED }}
+                  className="inline-flex items-center gap-1.5 font-medium"
+                >
+                  <motion.span
+                    animate={{ backgroundColor: statusDotColor }}
+                    transition={{ duration: 0.36, ease: EASE_REFINED }}
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                  />
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={statusKey}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{
+                        opacity: 1,
+                        y: 0,
+                        color: statusTextColor,
+                      }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.32, ease: EASE_REFINED }}
+                      className="whitespace-nowrap"
+                    >
+                      {statusLabel}
+                    </motion.span>
+                  </AnimatePresence>
+                </motion.span>
+              )}
+            </AnimatePresence>
           </div>
         </div>
 
